@@ -15,6 +15,7 @@ import com.volkov.epgrecycler.EPGUtils.SHOW_TIME_PATTERN
 import com.volkov.epgrecycler.EPGUtils.endTime
 import com.volkov.epgrecycler.EPGUtils.getCellWidth
 import com.volkov.epgrecycler.EPGUtils.startTime
+import com.volkov.epgrecycler.ShowTag
 import com.volkov.epgrecycler.adapters.models.DataModel
 import com.volkov.epgrecycler.context
 import com.volkov.epgrecycler.dpToPx
@@ -28,7 +29,7 @@ class ShowViewHolder(itemView: View) : RecyclerView.ViewHolder(itemView) {
 
     @SuppressLint("SetTextI18n")
     fun bind(item: DataModel.ShowDataModel) {
-        binding.background.tag = "${item.channelId}#${item.showId}"
+        binding.background.tag = ShowTag(item.channelId, item.showId)
         binding.background.background =
             ContextCompat.getDrawable(context, EPGConfig.showBackgroundDrawable)
 

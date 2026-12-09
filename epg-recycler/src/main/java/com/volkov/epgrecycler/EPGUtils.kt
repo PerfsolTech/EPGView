@@ -3,6 +3,8 @@ package com.volkov.epgrecycler
 import org.joda.time.DateTime
 import org.joda.time.DateTimeZone
 import org.joda.time.Hours
+import org.joda.time.LocalDate
+import org.joda.time.LocalTime
 import org.joda.time.Minutes
 import org.joda.time.Seconds
 
@@ -40,14 +42,18 @@ object EPGUtils {
     }
 
     val startTime: DateTime
-        get() = DateTime()
-            .plusDays(dayShift)
-            .withHourOfDay(startHour)
-            .withMinuteOfHour(0)
-            .withSecondOfMinute(0)
-            .withMillisOfSecond(0)
-            .withZoneRetainFields(timeZone)
+        get() = wallClock(LocalDate.now(timeZone).plusDays(dayShift), startHour)
 
     val endTime: DateTime
-        get() = startTime.plusDays(1).withHourOfDay(endHour)
+        get() = wallClock(LocalDate.now(timeZone).plusDays(dayShift + 1), endHour)
+
+    /**
+     * [hour]:00 on [date] in [timeZone]. On the day clocks spring forward that hour may not
+     * exist, so the grid then starts one hour later instead of crashing.
+     */
+    private fun wallClock(date: LocalDate, hour: Int): DateTime {
+        val local = date.toLocalDateTime(LocalTime(hour, 0))
+        val existing = if (timeZone.isLocalDateTimeGap(local)) local.plusHours(1) else local
+        return existing.toDateTime(timeZone)
+    }
 }

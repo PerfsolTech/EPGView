@@ -35,7 +35,7 @@ class RecyclerWithPositionView @JvmOverloads constructor(
 
     fun scrollVerticallyBy(dy: Int) {
         clearOnScrollListeners()
-        scrollBy(dy, 0)
+        scrollBy(0, dy)
         scrollListener?.let { addOnScrollListener(it) }
     }
 
