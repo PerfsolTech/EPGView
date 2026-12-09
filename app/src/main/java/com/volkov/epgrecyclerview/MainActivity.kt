@@ -45,7 +45,7 @@ class MainActivity : AppCompatActivity(R.layout.activity_main) {
             setDayShift(0)
             val startDate = DateTime().minusMinutes(10)
             val endTime = startDate.plusMinutes(11)
-            setStartHour(startDate.hourOfDay - 1)
+            setStartHour(maxOf(DateTime().hourOfDay - 1, 0))
             setEndHour(0)
             listener = epgListener
             initView(

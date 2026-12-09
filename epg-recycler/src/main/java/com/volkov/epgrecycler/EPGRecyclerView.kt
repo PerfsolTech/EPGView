@@ -43,6 +43,9 @@ import org.joda.time.Minutes
 import kotlin.math.abs
 import kotlin.math.max
 
+private val HOURS_OF_DAY = 0..23
+private const val CLOCK_TICK_MS = 60_000L
+
 class EPGRecyclerView @JvmOverloads constructor(
     context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
 ) : ConstraintLayout(context, attrs, defStyleAttr) {
@@ -84,10 +87,12 @@ class EPGRecyclerView @JvmOverloads constructor(
     }
 
     fun setStartHour(startHour: Int) {
+        if (startHour !in HOURS_OF_DAY) return
         EPGUtils.startHour = startHour
     }
 
     fun setEndHour(endHour: Int) {
+        if (endHour !in HOURS_OF_DAY) return
         EPGUtils.endHour = endHour
     }
 
@@ -165,9 +170,7 @@ class EPGRecyclerView @JvmOverloads constructor(
     }
 
     private fun getNextShowByDirection(direction: MoveDirection): View? {
-        val currentChannelTag = lastSelectedShowView?.tag?.toString()?.split("#") ?: return null
-        val channelId = currentChannelTag.firstOrNull() ?: return null
-        val showId = currentChannelTag.getOrNull(1) ?: return null
+        val (channelId, showId) = lastSelectedShowView?.tag as? ShowTag ?: return null
         val currentChannel = channels.firstOrNull { it.id == channelId } ?: return null
         val currentChannelIndex = channels.indexOf(currentChannel)
         val (channel, desiredShow) = when (direction) {
@@ -176,7 +179,7 @@ class EPGRecyclerView @JvmOverloads constructor(
                 val currentChannelShow =
                     currentChannel.shows.firstOrNull { it.id == showId } ?: return null
                 val foundingTime = currentChannelShow.startDate.plusSeconds(1)
-                val desiredShow = prevChannel.shows.singleOrNull {
+                val desiredShow = prevChannel.shows.firstOrNull {
                     it.startDate.isBefore(foundingTime) && it.endDate.isAfter(foundingTime)
                 } ?: prevChannel.shows.firstOrNull {
                     it.startDate.isAfter(foundingTime)
@@ -289,9 +292,8 @@ class EPGRecyclerView @JvmOverloads constructor(
                     it.performClick()
                     return true
                 }
-                lastSelectedShowView?.let {
-                    val tag = lastSelectedShowView?.tag.toString().split("#")
-                    listener?.onShowClick(tag[0], tag[1])
+                (lastSelectedShowView?.tag as? ShowTag)?.let {
+                    listener?.onShowClick(it.channelId, it.showId)
                 }
                 true
             }
@@ -325,20 +327,34 @@ class EPGRecyclerView @JvmOverloads constructor(
         binding.tvTimeLineLabel.updateLayoutParams<LayoutParams> {
             marginStart = binding.timeIndicator.marginStart - 25.dpToPx
         }
-        binding.tvTimeLineLabel.text = DateTime().toString("HH:mm")
+        binding.tvTimeLineLabel.text = DateTime.now(EPGUtils.timeZone).toString("HH:mm")
         if (!withSubmit) return
-        binding.rvChannels.children.toList().map { it as? RecyclerView }.forEach {
-            it?.children?.toList()?.map { view -> view.tag?.toString() ?: "" }?.forEach { tag ->
-                if (tag.isNotEmpty() && tag.contains("#")) {
-                    val v = tag.split("#")
-                    val channelId = v.firstOrNull()
-                    channels.singleOrNull { channel -> channel.id == channelId }?.let { channel ->
-                        val currentShow = channel.shows.getCurrentShow()
-                        findViewWithTag<View>(tag).isActivated = currentShow?.id == v[1]
-                    }
-                }
+        binding.rvChannels.children
+            .filterIsInstance<RecyclerView>()
+            .flatMap { row -> row.children }
+            .mapNotNull { cell -> cell.findViewById<View>(R.id.background) }
+            .forEach { view ->
+                val tag = view.tag as? ShowTag ?: return@forEach
+                val channel = channels.firstOrNull { it.id == tag.channelId } ?: return@forEach
+                view.isActivated = channel.shows.getCurrentShow()?.id == tag.showId
             }
+    }
+
+    private val clockTick = object : Runnable {
+        override fun run() {
+            updateTimeIndicator()
+            postDelayed(this, CLOCK_TICK_MS)
         }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        postDelayed(clockTick, CLOCK_TICK_MS)
+    }
+
+    override fun onDetachedFromWindow() {
+        removeCallbacks(clockTick)
+        super.onDetachedFromWindow()
     }
 
     private fun selectCurrentShow(channelId: String?) {
@@ -386,7 +402,7 @@ class EPGRecyclerView @JvmOverloads constructor(
         channel: ChannelModel, show: ShowModel
     ) {
         scrollVerticallyToPosition(channels.indexOf(channel))
-        val tag = "${channel.id}#${show.id}"
+        val tag = ShowTag(channel.id, show.id)
         postDelayed({
             val channelRecycler =
                 binding.rvChannels.findViewWithTag<RecyclerWithPositionView>("channel_${channel.id}")
@@ -496,7 +512,8 @@ class EPGRecyclerView @JvmOverloads constructor(
     private fun scrollTimeHeader(recyclerView: RecyclerView?, dx: Int) {
         timeLineScrollPosition = max(timeLineScrollPosition + dx, 0)
         currentEpgTime = startTime.plusMinutes(timeLineScrollPosition / minuteToPixel)
-        updateTimeIndicator()
+        // Scrolling moves the line only; cells already mark the live show when they are bound.
+        updateTimeIndicator(withSubmit = false)
         if (binding.rvTimeLine != recyclerView) {
             binding.rvTimeLine.apply {
                 clearOnScrollListeners()
